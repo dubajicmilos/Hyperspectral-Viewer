@@ -22,7 +22,7 @@ notices = [
     "Licenses and notices for the third-party software distributed with TRPL Viewer.",
     "Upstream licence files supplied by the Python packages are in the adjoining directories.",
     "",
-    "This application uses PySide6, Shiboken and Qt. Qt is supplied as replaceable DLLs.",
+    "This application uses PySide6, Shiboken and Qt. Qt is supplied as shared libraries.",
     "The Qt/GPL and Qt/LGPL license texts accompany these notices.",
     "Qt licensing: https://doc.qt.io/qt-6/licensing.html",
     "Qt for Python source: https://code.qt.io/cgit/pyside/pyside-setup.git/",
@@ -35,6 +35,8 @@ pending = [
     "numpy", "scipy", "h5py", "matplotlib", "scikit-image", "PySide6-Essentials", "shiboken6",
     "pyqtgraph", "PyInstaller",
 ]
+if sys.platform == "darwin":
+    pending.append("certifi")
 distributions = {}
 while pending:
     name = canonicalize_name(pending.pop())
@@ -102,3 +104,11 @@ if private:
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="TRPL-Viewer", console=False, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, name="TRPL-Viewer", upx=False)
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="TRPL Viewer.app",
+        bundle_identifier="io.github.dubajicmilos.trpl-viewer",
+        version=version,
+        info_plist={"CFBundleVersion": version},
+    )

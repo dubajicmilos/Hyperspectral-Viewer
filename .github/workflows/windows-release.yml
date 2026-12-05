@@ -1,4 +1,4 @@
-name: Windows viewer release
+name: Viewer release
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the verified installer as a release
+        description: Publish the verified viewer builds as a release
         type: boolean
         default: false
 
@@ -69,9 +69,44 @@ jobs:
           path: dist/TRPL-Viewer-Setup-${{ env.VIEWER_VERSION }}-win-x64.exe
           if-no-files-found: error
 
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            python-arch: arm64
+          - arch: x86_64
+            runner: macos-15-intel
+            python-arch: x64
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+          architecture: ${{ matrix.python-arch }}
+          cache: pip
+          cache-dependency-path: |
+            viewer_release/packaging/requirements-macos.txt
+            viewer_release/packaging/requirements-windows.txt
+      - name: Install viewer build dependencies
+        run: python -m pip install -r viewer_release/packaging/requirements-macos.txt
+      - name: Build and test macOS app
+        run: python viewer_release/packaging/build_macos.py "$VIEWER_VERSION"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: TRPL-Viewer-macos-${{ matrix.arch }}
+          path: dist/TRPL-Viewer-${{ env.VIEWER_VERSION }}-macos-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -79,7 +114,11 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: TRPL-Viewer-Setup
-      - name: Publish the Windows installer
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: TRPL-Viewer-macos-*
+          merge-multiple: true
+      - name: Publish the viewer builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,5 +132,6 @@ jobs:
             exit 0
           fi
           gh release create "$tag" "TRPL-Viewer-Setup-$VIEWER_VERSION-win-x64.exe" \
+            "TRPL-Viewer-$VIEWER_VERSION-macos-arm64.zip" "TRPL-Viewer-$VIEWER_VERSION-macos-x86_64.zip" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "TRPL Viewer $VIEWER_VERSION" \
             --generate-notes --latest

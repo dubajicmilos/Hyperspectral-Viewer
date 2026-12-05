@@ -1,6 +1,8 @@
 """Exercise the frozen viewer using small synthetic files."""
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import traceback
@@ -71,7 +73,7 @@ def _smoke_trpl(decay, cube4d):
         window.destroy()
 
 
-def _smoke_cubes(cubes, folder):
+def _smoke_comparison(cubes, folder):
     from hyperspec_viewer import main
 
     output = folder / "comparison.png"
@@ -79,6 +81,8 @@ def _smoke_cubes(cubes, folder):
     if not output.is_file() or output.stat().st_size == 0:
         raise RuntimeError("Hyperspectral comparison did not render its figure")
 
+
+def smoke_overlay(cubes):
     from hsapp.viewer.overlay_view import OverlayViewer
     from pyqtgraph.Qt import QtWidgets
 
@@ -104,7 +108,22 @@ def run_smoke_test(result_file):
             folder = Path(temp)
             decay, cube4d, cubes = _write_test_files(folder)
             _smoke_trpl(decay, cube4d)
-            _smoke_cubes(cubes, folder)
+            _smoke_comparison(cubes, folder)
+            if sys.platform == "darwin":
+                # Tk and Qt each manage Cocoa's shared NSApplication. The launcher
+                # runs them in separate processes, so exercise the same isolation here.
+                command = [sys.executable]
+                if not result["frozen"]:
+                    command.extend(["-m", "viewer_release.launcher"])
+                overlay = subprocess.run(
+                    [*command, "--smoke-overlay", *cubes],
+                    env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
+                )
+                if overlay.returncode:
+                    raise RuntimeError(f"Cube overlay exited with {overlay.returncode}:\n{overlay.stdout}")
+            else:
+                smoke_overlay(cubes)
         # Exercise the native BLAS/LAPACK library used by TRPL lifetime fitting.
         coefficients, *_ = np.linalg.lstsq([[1, 0], [1, 1], [1, 2]], [5, 7, 9], rcond=None)
         np.testing.assert_allclose(coefficients, [5, 2])

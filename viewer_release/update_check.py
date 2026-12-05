@@ -1,7 +1,10 @@
-"""Look for a newer Windows installer in the public GitHub releases."""
+"""Look for a newer build of the viewer in the public GitHub releases."""
 
 import json
+import platform
 import re
+import ssl
+import sys
 from dataclasses import dataclass
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -15,7 +18,7 @@ except ModuleNotFoundError as exc:
         raise
     __version__ = '0.0.0'
 
-REPOSITORY = 'dubajicmilos/TRPL-Viewer'
+REPOSITORY = 'dubajicmilos/Hyperspectral-Viewer'
 LATEST_RELEASE = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 VERSION_RE = re.compile(r'v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})')
 
@@ -38,17 +41,25 @@ def _version_parts(value):
 
 
 def available_update(current_version=__version__):
-    """Return an Update for a newer stable release with an uploaded setup file."""
+    """Return an Update for a newer stable release with a download for this platform."""
+    is_macos = sys.platform == 'darwin'
+    platform_name = 'macOS' if is_macos else 'Windows'
     request = Request(LATEST_RELEASE, headers={
         'Accept': 'application/vnd.github+json',
         'User-Agent': f'TRPL-Viewer/{current_version}',
     })
     try:
-        with urlopen(request, timeout=8) as response:
+        options = {'timeout': 8}
+        if is_macos and getattr(sys, 'frozen', False):
+            # Python.org's macOS build can depend on a CA store outside the app bundle.
+            import certifi
+
+            options['context'] = ssl.create_default_context(cafile=certifi.where())
+        with urlopen(request, **options) as response:
             release = json.loads(response.read(2 * 1024 * 1024))
     except HTTPError as exc:
         if exc.code == 404:
-            raise UpdateCheckError('A public Windows release is not available yet.') from exc
+            raise UpdateCheckError(f'A public {platform_name} release is not available yet.') from exc
         raise UpdateCheckError(f'GitHub returned HTTP {exc.code}. Try again later.') from exc
     except (HTTPException, OSError) as exc:
         raise UpdateCheckError('Could not reach GitHub. Check your connection and try again.') from exc
@@ -63,12 +74,16 @@ def available_update(current_version=__version__):
         return None
 
     version = '.'.join(str(part) for part in latest)
-    name = f'TRPL-Viewer-Setup-{version}-win-x64.exe'
+    if is_macos:
+        name = f'TRPL-Viewer-{version}-macos-{platform.machine()}.zip'
+    else:
+        name = f'TRPL-Viewer-Setup-{version}-win-x64.exe'
     assets = release.get('assets')
     if not isinstance(assets, list) or not any(
         isinstance(asset, dict) and asset.get('name') == name and asset.get('state') == 'uploaded'
         for asset in assets
     ):
-        raise UpdateCheckError('The latest release does not have a Windows installer yet.')
+        download = 'macOS download for this Mac' if is_macos else 'Windows installer'
+        raise UpdateCheckError(f'The latest release does not have a {download} yet.')
 
     return Update(version, f'https://github.com/{REPOSITORY}/releases/tag/{tag}')

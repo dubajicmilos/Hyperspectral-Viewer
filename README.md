@@ -1,12 +1,20 @@
 # TRPL Viewer
 
-Open and inspect existing time-resolved photoluminescence and hyperspectral HDF5 files on Windows. The viewers read measurement files and save exports such as CSV curves, plots, and regions separately.
+Open and inspect existing time-resolved photoluminescence and hyperspectral HDF5 files on Windows and macOS. The viewers read measurement files and save exports such as CSV curves, plots, and regions separately.
 
 ## Install and update
 
-Download `TRPL-Viewer-Setup-<version>-win-x64.exe`, run it, and open **TRPL Viewer** from the Windows Start menu. The installer includes Python and the viewing libraries. [Latest Windows release](https://github.com/dubajicmilos/TRPL-Viewer/releases/latest)
+Pick the download for your computer from the [latest GitHub release](https://github.com/dubajicmilos/Hyperspectral-Viewer/releases/latest). Each download includes Python and the viewing libraries.
 
-Use **Help → Check for updates** to check for newer public releases. While the preview repository is private, sign in to GitHub to download an update from Releases. Run the newer installer to upgrade. Viewing local files works offline.
+| Computer | Download |
+| --- | --- |
+| Windows x64 | `TRPL-Viewer-Setup-<version>-win-x64.exe` |
+| Mac with Apple Silicon (M-series) | `TRPL-Viewer-<version>-macos-arm64.zip` |
+| Mac with Intel | `TRPL-Viewer-<version>-macos-x86_64.zip` |
+
+On Windows, run the installer and open **TRPL Viewer** from the Start menu. On macOS, unzip the download, move **TRPL Viewer.app** to **Applications**, and open it. The macOS builds target macOS 15 and use ad-hoc signing. If macOS blocks the first launch, follow [Apple's instructions for opening an app you trust](https://support.apple.com/en-us/102445).
+
+Use **Help → Check for updates** to check for newer releases. Upgrade by running the newer Windows installer or replacing the macOS app. Viewing local files works offline.
 
 ![TRPL Viewer launcher with buttons for broadband TRPL, 4D TRPL, cube overlay, and hyperspectral comparison](docs/screenshots/launcher.jpg)
 

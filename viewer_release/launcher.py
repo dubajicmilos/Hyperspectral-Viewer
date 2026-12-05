@@ -1,4 +1,4 @@
-"""Windows launcher for the standalone TRPL and hyperspectral viewers."""
+"""Launcher for the standalone TRPL and hyperspectral viewers."""
 
 import argparse
 import os
@@ -119,7 +119,7 @@ class Launcher(tk.Tk):
         elif result is None:
             messagebox.showinfo('Check for updates', f'Version {__version__} is up to date.', parent=self)
         elif messagebox.askyesno(
-            'Update available', f'Version {result.version} is available.\n\nOpen the GitHub release to download the installer?',
+            'Update available', f'Version {result.version} is available.\n\nOpen the GitHub release to download it?',
             parent=self,
         ):
             try:
@@ -134,12 +134,19 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(prog='TRPL-Viewer', description=__doc__)
     parser.add_argument('--tool', choices=TOOLS, help='open a viewer directly, followed by its usual arguments')
-    parser.add_argument('--smoke-test', metavar='RESULT', type=Path, help=argparse.SUPPRESS)
+    smoke = parser.add_mutually_exclusive_group()
+    smoke.add_argument('--smoke-test', metavar='RESULT', type=Path, help=argparse.SUPPRESS)
+    smoke.add_argument('--smoke-overlay', metavar='CUBE', type=Path, nargs=2, help=argparse.SUPPRESS)
     options = parser.parse_args(args[:2] if args and args[0] == '--tool' else args)
     if options.smoke_test is not None:
         from viewer_release.packaging.smoke import run_smoke_test
 
         return run_smoke_test(options.smoke_test)
+    if options.smoke_overlay is not None:
+        from viewer_release.packaging.smoke import smoke_overlay
+
+        smoke_overlay(options.smoke_overlay)
+        return 0
     if options.tool is not None:
         try:
             return _run_tool(options.tool, args[2:])

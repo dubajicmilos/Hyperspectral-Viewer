@@ -1,4 +1,4 @@
-# Use a fresh 64-bit CPython 3.11 environment for Windows releases.
+# Use a fresh 64-bit CPython 3.11 environment for viewer releases.
 numpy==2.1.1
 scipy==1.14.1
 h5py==3.11.0
