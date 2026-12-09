@@ -7,7 +7,7 @@ One window: the PL map on the left, decays on the right.
     lifetime maps (spatial binning 1-8 against noise; log colours).
   * Regions: draw rectangles, ellipses, freehand shapes or click points; each region's mean decay appears at once,
     in the region's colour, with t(1/e) and t(1/10) in the table.  Delete / Ctrl+Z / double-click to rename.
-  * Hover probe: the decay of a small square under the mouse, live.
+  * Optional references: show the full-frame decay or the live decay of a small square under the mouse.
   * Compare: overlay the same regions from a second file (dashed), e.g. another run of the same spot.
   * tau_diff vs QFLS (2026-11-19): third panel, differential lifetime against the relative quasi-Fermi-level splitting of the
     full frame and of every region (hsapp.trpl_kinetics: a smooth positive-exponential fit over the real
@@ -63,7 +63,7 @@ HELP = """TRPL explorer
 Draw regions on the map (left mouse):
   Rectangle / Ellipse: drag.   Freehand: draw the outline.   Point: click (square of 'size' pixels).
   Each region gets a colour; its mean decay appears on the right and in the table.
-Hover probe: the grey curve is the decay under the mouse.
+Decays: enable 'Full field' for a whole-image reference or 'Hover probe' for a live grey decay under the mouse.
 Click on the decay plot: the map shows that time.
 Table: select a region to highlight it; Delete removes it, Ctrl+Z (or 'Remove last') removes the
 last region drawn, double-click renames it.
@@ -77,8 +77,8 @@ Use the hand or magnifier in the toolbar to pan or drag a zoom box. Reset zoom f
 Choose Decay or Lifetime to see it on its own. Untick Graph only to restore the overview.
 Hover near a sample to read its plotted values. For map navigation, select region tool 'None'.
 Compare: overlays the same regions from a second file of the same image size (dashed lines).
-Export CSV: all decays (time after onset, gate, full frame, regions), plus <name>_taudiff_qfls.csv with the
-tau_diff vs QFLS curves of the right panel.  Save regions: JSON to reuse.
+Export CSV: all decays (time after onset, gate, full frame, regions), plus <name>_taudiff_qfls.csv with
+full-frame and region fits.  Save regions: JSON to reuse.
 tau_diff vs QFLS (right panel): dQFLS = kT ln(PL / PL_peak), tau_diff = (-(1/2) d ln PL / dt)^-1, from a smooth
 fit (positive sum of exponentials over the real gate windows), as in the hsapp TRPL viewer.  Dots mark 10 ns,
 100 ns, 1 us ... after the onset (first solid curve).  Small regions are noisy: compare regions of similar size.
@@ -386,11 +386,11 @@ class Explorer(tk.Tk):
         self.v_logc = tk.BooleanVar(value=False)
         self.v_tool = tk.StringVar(value='rect')
         self.v_psize = tk.IntVar(value=7)
-        self.v_hover = tk.BooleanVar(value=True)
+        self.v_hover = tk.BooleanVar(value=False)
         self.v_norm = tk.BooleanVar(value=True)
         self.v_logx = tk.BooleanVar(value=False)
         self.v_logy = tk.BooleanVar(value=True)
-        self.v_full = tk.BooleanVar(value=True)
+        self.v_full = tk.BooleanVar(value=False)
         self.v_kin = tk.BooleanVar(value=True)
         self._kin_cache = {}
         self._build()
@@ -432,7 +432,7 @@ class Explorer(tk.Tk):
         f = ttk.LabelFrame(opt, text='Decays', padding=(4, 0))
         f.pack(side=tk.LEFT, padx=6)
         for lab, var in (('normalise', self.v_norm), ('log time', self.v_logx), ('log PL', self.v_logy),
-                         ('full frame', self.v_full), ('hover probe', self.v_hover), ('tau_diff vs QFLS', self.v_kin)):
+                         ('Full field', self.v_full), ('Hover probe', self.v_hover), ('tau_diff vs QFLS', self.v_kin)):
             ttk.Checkbutton(f, text=lab, variable=var, command=self.redraw_decays).pack(side=tk.LEFT)
 
         mid = ttk.Frame(self)
@@ -902,7 +902,8 @@ class Explorer(tk.Tk):
                 ax.plot(*self._curve(self.cmp.t, r.decay_cmp, self.cmp.ip, self._stats(self.cmp, r.decay_cmp, r.npix)[1]),
                         '--', lw=lw, color=r.color,
                         label=f'{r.name} compare')
-        self._hover, = ax.plot([], [], '-', color='0.45', lw=1.0, label='hover' if self.v_hover.get() else None)
+        if self.v_hover.get():
+            self._hover, = ax.plot([], [], '-', color='0.45', lw=1.0, label='hover')
         if self.v_map.get() == 'frame':
             i = int(self.s_time.get())
             if not self.v_logx.get() or ds.t[i] > 0:
@@ -911,10 +912,15 @@ class Explorer(tk.Tk):
             ax.set_yscale('log', nonpositive='mask')
         if self.v_logx.get():
             ax.set_xscale('log')
+        if not self.v_full.get() and not self.regions:
+            # Use the dataset range for an empty decay graph.
+            ax.update_datalim(np.column_stack(self._curve(ds.t, ds.full, ds.ip)))
+            ax.autoscale_view()
         ax.set_xlabel('time after onset (ns)')
         ax.set_ylabel('PL (peak = 1)' if self.v_norm.get() else 'signal / (gain x acc x ns) per pixel')
         ax.grid(True, which='major', alpha=0.25)
-        ax.legend(fontsize=7.5, loc='upper right', ncol=1 if len(self.regions) < 8 else 2)
+        if ax.get_legend_handles_labels()[1]:
+            ax.legend(fontsize=7.5, loc='upper right', ncol=1 if len(self.regions) < 8 else 2)
         if self.v_norm.get() and self.v_logy.get():
             lo = 1e-5
             ys = [ln.get_ydata() for ln in ax.get_lines() if len(ln.get_ydata())]
@@ -942,12 +948,12 @@ class Explorer(tk.Tk):
                 self._kin_cache.pop(next(iter(self._kin_cache)))
         return self._kin_cache[key]
 
-    def kinetics_curves(self):
+    def kinetics_curves(self, *, include_full=True):
         """[(label, color, dashed, noisy, result)] of the panel: full frame, regions, compare (same order as the decays)."""
         ds, out = self.ds, []
         if ds is None or TK is None:
             return out
-        if self.v_full.get():
+        if include_full:
             out.append(('full frame', 'k', False, False, self._kin(ds, ds.full)))
             if self.cmp is not None:
                 out.append(('full frame (compare)', 'k', True, False, self._kin(self.cmp, self.cmp.full)))
@@ -972,7 +978,7 @@ class Explorer(tk.Tk):
             return
         failed = []
         marked = False
-        for lab, col, dashed, noisy, res in self.kinetics_curves():
+        for lab, col, dashed, noisy, res in self.kinetics_curves(include_full=self.v_full.get()):
             if isinstance(res, str):
                 failed.append(lab)
                 continue
@@ -1030,6 +1036,8 @@ class Explorer(tk.Tk):
         d = ds.cube[:, sy, sx].mean(axis=(1, 2))
         npx = (sy.stop - sy.start) * (sx.stop - sx.start)
         self._hover.set_data(*self._curve(ds.t, d, ds.ip, self._stats(ds, d, npx)[1]))
+        if not self.v_full.get() and not self.regions:
+            self.graph_tools.fit_preview(self._hover)
         self.canvas.draw_idle()
 
     def _on_click(self, ev):

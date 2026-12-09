@@ -24,13 +24,15 @@ Use **Help → Check for updates** to check for newer releases. Upgrade by runni
 2. Choose **Rectangle** and drag over the map to plot a region's decay. The table shows its decay times. Click the decay curve to display the nearest measured frame.
 3. Use **Compare…** to overlay a second run with the same image dimensions. Use **Export CSV…** to save the curves.
 
+Use **Full field** to add the whole-image decay and **Hover probe** to preview a decay as you move over the map. Both are off when a viewer window opens.
+
 ![Broadband TRPL with a selected rectangle, its decay, and differential lifetime versus relative QFLS](docs/screenshots/broadband-trpl.jpg)
 
 ## 4D TRPL
 
 1. Choose **4D TRPL** and open a raw or rectified 4D `.h5` file. For raw files, use **File → Choose IMA XML…** if you need to supply wavelength calibration.
 2. Use the **wavelength** and **gate delay** sliders to browse the stack. Click the spectrum to choose a wavelength, or click the decay to choose a delay. The shaded band in the spectrum is the wavelength range used for the decay.
-3. Draw a region on the image to compare its spectrum and decay with the full field.
+3. Draw a region on the image to plot its spectrum and decay. Under **Curves**, use **Full field** to add the whole-image spectrum and decay or **Hover probe** to preview the area under the pointer. Both are off when a viewer window opens.
 
 ![4D TRPL showing the image, spectrum at the selected delay, and decay for the shaded wavelength band](docs/screenshots/four-d-trpl.jpg)
 

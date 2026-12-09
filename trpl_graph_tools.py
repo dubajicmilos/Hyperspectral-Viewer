@@ -72,6 +72,28 @@ class GraphTools(ttk.Frame):
         self._update_focus_button()
         self.reset_button.state(('!disabled',) if available else ('disabled',))
 
+    def fit_preview(self, *lines):
+        """Fit the y-axis when a hover trace is the only curve and would be clipped."""
+        fitted = False
+        for line in lines:
+            ax = line.axes
+            if ax not in self._home:
+                continue
+            (home_x, home_y), scales = self._home[ax]
+            if ax.get_ylim() != home_y:
+                continue
+            values = np.asarray(line.get_ydata(), float)
+            values = values[np.isfinite(values)]
+            if ax.get_yscale() == 'log':
+                values = values[values > 0]
+            lo, hi = home_y
+            if values.size and (values.min() < lo or values.max() > hi):
+                ax.relim()
+                ax.autoscale(enable=True, axis='y')
+                self._home[ax] = ((home_x, ax.get_ylim()), scales)
+                fitted = True
+        return fitted
+
     def clear(self):
         self._home.clear()
         self.toolbar.update()

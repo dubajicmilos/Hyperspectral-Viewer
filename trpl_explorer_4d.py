@@ -128,8 +128,9 @@ Regions
   the delay of its decay maximum. 'Measured range' is the wavelength range where the region has data:
   a peak at or near its end may lie outside it ('(edge)' marks a maximum at the very end). Small regions are noisy: with 1-ns gates a 9 x 9 pixel spectrum
   jumps by about 10 % from one filter setting to the next.
-  The dashed curve follows the mouse (hover probe; 'point size' sets its square). Region files (JSON)
-  are the same as in the main TRPL explorer: regions saved there load here and the other way round.
+  Tick 'Full field' to add the whole-image spectrum and decay. Tick 'Hover probe' to show dashed
+  curves as the mouse moves over the image. 'Point size' sets the size of the square sampled by
+  the probe and the Point tool. Region files (JSON) can be shared with the main TRPL explorer.
   Delete and Ctrl+Z act on regions except while you type in a number field.
 
 Numbers and warnings
@@ -1373,10 +1374,10 @@ class Explorer4D(tk.Toplevel):
         self.v_fullres = tk.BooleanVar(value=True)
         self.v_tool = tk.StringVar(value='rect')
         self.v_psize = tk.IntVar(value=7)
-        self.v_hover = tk.BooleanVar(value=True)
+        self.v_hover = tk.BooleanVar(value=False)
         self.v_norm = tk.BooleanVar(value=True)
         self.v_logy = tk.BooleanVar(value=True)
-        self.v_full = tk.BooleanVar(value=True)
+        self.v_full = tk.BooleanVar(value=False)
         self.v_partial = tk.BooleanVar(value=False)
         self.v_grating = tk.IntVar(value=0)
         self._build()
@@ -1462,9 +1463,12 @@ class Explorer4D(tk.Toplevel):
         ttk.Spinbox(f, from_=1, to=51, increment=2, width=4, textvariable=self.v_psize).pack(side=tk.LEFT)
         f = ttk.LabelFrame(opt2, text='Curves', padding=(4, 0))
         f.pack(side=tk.LEFT, padx=6)
-        for lab, var in (('normalise', self.v_norm), ('log decay', self.v_logy), ('full frame', self.v_full),
-                         ('hover probe', self.v_hover), ('partial coverage', self.v_partial)):
-            ttk.Checkbutton(f, text=lab, variable=var, command=self.redraw_curves).pack(side=tk.LEFT)
+        for lab, var in (('normalise', self.v_norm), ('log decay', self.v_logy), ('Full field', self.v_full),
+                         ('Hover probe', self.v_hover)):
+            ttk.Checkbutton(f, text=lab, variable=var,
+                            command=lambda: self.redraw_curves(recompute=False, table=False)).pack(side=tk.LEFT)
+        ttk.Checkbutton(f, text='partial coverage', variable=self.v_partial,
+                        command=self.redraw_curves).pack(side=tk.LEFT)
 
         mid = ttk.Frame(self)
         mid.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
@@ -1555,6 +1559,8 @@ class Explorer4D(tk.Toplevel):
         """After every full redraw: keep the backgrounds of the two plots (full redraws skip the hover curves, which
         are kept invisible) and draw the hover curves on top; the hover probe then only blits them."""
         self._bg = {}
+        if not self.v_hover.get():
+            return
         try:
             for ax, ln in ((self.ax_spec, self._hover_s), (self.ax_dec, self._hover_d)):
                 if ax.get_visible() and ln is not None and ln.axes is ax:
@@ -2287,9 +2293,10 @@ class Explorer4D(tk.Toplevel):
                 r.spec, r.dec = s, d
             a.plot(x, self._norm(s), 'o-', ms=2.5, lw=lw, color=r.color, label=f'{r.name} ({r.npix} px)')
             b.plot(ds.delay, self._norm(d), 'o-', ms=2.5, lw=lw, color=r.color, label=f'{r.name}')
-        # hover curves: dashed (the full-frame curve is solid grey), invisible to full redraws, drawn by blitting
-        self._hover_s, = a.plot([], [], '--', color='0.15', lw=1.0, visible=False)
-        self._hover_d, = b.plot([], [], '--', color='0.15', lw=1.0, visible=False)
+        if self.v_hover.get():
+            # Keep the probe artists out of full redraws. They are drawn by blitting.
+            self._hover_s, = a.plot([], [], '--', color='0.15', lw=1.0, visible=False)
+            self._hover_d, = b.plot([], [], '--', color='0.15', lw=1.0, visible=False)
         if x.size > 1:
             a.axvspan(lam - band / 2, lam + band / 2, color='0.8', alpha=0.45, lw=0)
             pad = 0.01 * float(x.max() - x.min())
@@ -2313,20 +2320,22 @@ class Explorer4D(tk.Toplevel):
         if x.size == 1:
             a.text(0.5, 0.5, f'one filter setting ({x[0]:g} nm): no spectrum', transform=a.transAxes, ha='center',
                    va='center', color='0.3')
-        b.axvline(ds.delay[it], color='0.4', lw=0.8, ls=':')
         if self.v_logy.get():
+            ys = [np.asarray(ln.get_ydata(), float) for ln in b.get_lines() if len(ln.get_ydata())]
+            pos = np.concatenate([y[np.isfinite(y) & (y > 0)] for y in ys]) if ys else np.array([])
+            if self.v_norm.get():
+                lo = max(1e-4, np.percentile(pos, 1) * 0.5) if pos.size else 1e-3
+                b.set_ylim(lo, 2.0)
+            elif not pos.size:
+                b.set_ylim(1e-3, 1.0)
             b.set_yscale('log', nonpositive='mask')
+        b.axvline(ds.delay[it], color='0.4', lw=0.8, ls=':')
         b.set_xlabel(ds.delay_label)
         b.set_ylabel(ylab)
         bt = 'filter-setting' if mode == 'filter' and ds.is_raw else 'wavelength'
         b.set_title(f'decays, {bt} band {lam - band / 2:.1f}-{lam + band / 2:.1f} nm  (click: image at that delay)',
                     fontsize=9)
         b.grid(True, which='major', alpha=0.25)
-        if self.v_norm.get() and self.v_logy.get():
-            ys = [np.asarray(ln.get_ydata(), float) for ln in b.get_lines() if len(ln.get_ydata())]
-            pos = np.concatenate([y[np.isfinite(y) & (y > 0)] for y in ys]) if ys else np.array([])
-            lo = max(1e-4, np.percentile(pos, 1) * 0.5) if pos.size else 1e-3
-            b.set_ylim(lo, 2.0)
         for ax in (a, b):
             hs, ls = ax.get_legend_handles_labels()
             if self.v_hover.get():                       # the hover curve itself is invisible to full redraws
@@ -2378,6 +2387,8 @@ class Explorer4D(tk.Toplevel):
             return
         self._hover_s.set_data(x, self._norm(s))
         self._hover_d.set_data(ds.delay, self._norm(d))
+        if not self.v_full.get() and not self.regions and self.graph_tools.fit_preview(self._hover_s, self._hover_d):
+            self._bg = {}
         self._blit_hover()
 
     def _on_click(self, ev):
